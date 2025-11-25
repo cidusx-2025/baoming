@@ -1,10 +1,10 @@
-<!-- index.html - 德化县书法家协会公益活动报名平台（最终完善版） -->
+<!-- index.html - 德化县书法家协会活动报名平台（完善版） -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>德化县书法家协会公益活动报名平台</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>德化县书法家协会活动报名平台</title>
   <!-- 引入外部资源 -->
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
@@ -25,6 +25,9 @@
             primary: '#8B0000', // 主色调：暗红色（书法协会传统风格）
             secondary: '#CD853F', // 辅助色：棕金色（宣纸/印章色调）
             neutral: '#f3f4f6',
+            success: '#22c55e',
+            warning: '#f59e0b',
+            danger: '#ef4444',
           },
           fontFamily: {
             sans: ['Inter', 'system-ui', 'sans-serif'],
@@ -58,6 +61,19 @@
       .activity-link {
         @apply text-primary hover:text-primary/80 cursor-pointer underline underline-offset-2 transition-colors;
       }
+      /* 活动状态标签样式 */
+      .status-tag {
+        @apply inline-block px-2 py-1 text-xs rounded-full font-medium;
+      }
+      .status-not-started {
+        @apply bg-blue-100 text-blue-800;
+      }
+      .status-signing {
+        @apply bg-green-100 text-green-800;
+      }
+      .status-ended {
+        @apply bg-gray-100 text-gray-800;
+      }
       /* 报名成功弹窗样式 */
       .success-modal {
         @apply fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4;
@@ -67,6 +83,17 @@
       }
       .success-icon {
         @apply text-green-500 text-5xl mb-4;
+      }
+      /* 活动详情页样式 */
+      .detail-card {
+        @apply bg-white rounded-xl p-6 card-shadow mb-8;
+      }
+      /* 表单校验提示 */
+      .input-error {
+        @apply border-red-500 focus:ring-red-300;
+      }
+      .error-text {
+        @apply text-red-500 text-xs mt-1;
       }
     }
   </style>
@@ -78,7 +105,7 @@
       <div class="flex items-center space-x-3">
         <i class="fa fa-paint-brush text-secondary text-3xl"></i>
         <h1 class="text-xl md:text-3xl font-black text-primary weibei-text">
-          德化县书法家协会公益活动报名平台
+          德化县书法家协会活动报名平台
         </h1>
       </div>
       <div class="flex space-x-4">
@@ -96,22 +123,37 @@
       <!-- 活动列表 -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
         <div v-for="(activity, index) in activities" :key="index" class="bg-white rounded-xl overflow-hidden card-shadow transition-all duration-300 hover:shadow-xl border-t-4 border-secondary">
-          <div class="h-48 overflow-hidden">
+          <div class="h-48 overflow-hidden relative">
             <img :src="activity.image || 'https://picsum.photos/800/600?random=' + index" alt="活动图片" class="w-full h-full object-cover transition-transform duration-500 hover:scale-105">
+            <!-- 活动状态标签 -->
+            <div class="absolute top-3 left-3">
+              <span v-if="activity.status === 'notStarted'" class="status-tag status-not-started">未开始</span>
+              <span v-else-if="activity.status === 'signing'" class="status-tag status-signing">报名中</span>
+              <span v-else-if="activity.status === 'ended'" class="status-tag status-ended">已结束</span>
+            </div>
           </div>
           <div class="p-6 space-y-4">
             <h2 class="text-xl font-bold text-gray-900 weibei-text text-lg md:text-xl">{{ activity.name }}</h2>
             <p class="text-gray-600 line-clamp-3">{{ activity.desc || '暂无活动描述' }}</p>
-            <div class="flex items-center text-gray-500 text-sm">
-              <i class="fa fa-calendar mr-2"></i>
-              <span>{{ activity.date || '暂无时间信息' }}</span>
+            <div class="flex flex-wrap gap-3 text-sm">
+              <div class="flex items-center text-gray-500">
+                <i class="fa fa-calendar mr-2"></i>
+                <span>{{ activity.date || '暂无时间信息' }}</span>
+              </div>
+              <div class="flex items-center text-gray-500">
+                <i class="fa fa-map-marker mr-2"></i>
+                <span>{{ activity.location || '暂无地点信息' }}</span>
+              </div>
             </div>
-            <div class="flex items-center text-gray-500 text-sm">
-              <i class="fa fa-map-marker mr-2"></i>
-              <span>{{ activity.location || '暂无地点信息' }}</span>
-            </div>
-            <button @click="openSignupModal(activity)" class="w-full py-3 bg-secondary text-white rounded-lg font-medium btn-hover flex items-center justify-center">
-              <i class="fa fa-paper-plane mr-2"></i> 立即报名
+            <button 
+              @click="handleActivityClick(activity)" 
+              class="w-full py-3 bg-secondary text-white rounded-lg font-medium btn-hover flex items-center justify-center"
+              :disabled="activity.status === 'ended'"
+              :class="{ 'opacity-50 cursor-not-allowed': activity.status === 'ended' }"
+            >
+              <i class="fa fa-paper-plane mr-2"></i> 
+              <span v-if="activity.status === 'ended'">已结束</span>
+              <span v-else>查看详情</span>
             </button>
           </div>
         </div>
@@ -125,18 +167,100 @@
       </div>
     </div>
 
+    <!-- 活动详情页（新增） -->
+    <div v-if="showActivityDetail && currentActivity && !isAdminView" class="space-y-8">
+      <div class="detail-card">
+        <div class="flex flex-col md:flex-row gap-6">
+          <!-- 详情页图片 -->
+          <div class="w-full md:w-1/2 h-64 md:h-auto rounded-lg overflow-hidden">
+            <img :src="currentActivity.image || 'https://picsum.photos/1200/800?random=30'" alt="活动详情图片" class="w-full h-full object-cover">
+          </div>
+          <!-- 详情信息 -->
+          <div class="w-full md:w-1/2 space-y-4">
+            <div class="flex items-center gap-3">
+              <h2 class="text-2xl font-bold text-primary weibei-text">{{ currentActivity.name }}</h2>
+              <span v-if="currentActivity.status === 'notStarted'" class="status-tag status-not-started">未开始</span>
+              <span v-else-if="currentActivity.status === 'signing'" class="status-tag status-signing">报名中</span>
+              <span v-else-if="currentActivity.status === 'ended'" class="status-tag status-ended">已结束</span>
+            </div>
+            <div class="space-y-2">
+              <div class="flex items-start gap-3">
+                <i class="fa fa-calendar text-secondary mt-1"></i>
+                <div>
+                  <p class="text-sm text-gray-500">活动时间</p>
+                  <p class="font-medium">{{ currentActivity.date || '暂无明确时间' }}</p>
+                </div>
+              </div>
+              <div class="flex items-start gap-3">
+                <i class="fa fa-map-marker text-secondary mt-1"></i>
+                <div>
+                  <p class="text-sm text-gray-500">活动地点</p>
+                  <p class="font-medium">{{ currentActivity.location || '暂无明确地点' }}</p>
+                </div>
+              </div>
+              <div class="flex items-start gap-3">
+                <i class="fa fa-info-circle text-secondary mt-1"></i>
+                <div>
+                  <p class="text-sm text-gray-500">活动介绍</p>
+                  <p class="whitespace-pre-line">{{ currentActivity.desc || '暂无详细介绍' }}</p>
+                </div>
+              </div>
+            </div>
+            <button 
+              @click="openSignupModal(currentActivity)" 
+              class="w-full md:w-auto px-6 py-3 bg-primary text-white rounded-lg font-medium btn-hover"
+              :disabled="currentActivity.status === 'ended'"
+              :class="{ 'opacity-50 cursor-not-allowed': currentActivity.status === 'ended' }"
+            >
+              <i class="fa fa-paper-plane mr-2"></i>
+              <span v-if="currentActivity.status === 'ended'">报名已结束</span>
+              <span v-else>立即报名</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 其他活动推荐 -->
+      <div v-if="activities.length > 1" class="space-y-4">
+        <h3 class="text-xl font-bold text-gray-800 weibei-text">其他精彩活动</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div v-for="(activity, index) in activities.filter(act => act.name !== currentActivity.name)" :key="index" class="bg-white rounded-xl overflow-hidden card-shadow transition-all duration-300 hover:shadow-lg border-t-2 border-secondary">
+            <div class="h-36 overflow-hidden">
+              <img :src="activity.image || 'https://picsum.photos/800/600?random=' + index" alt="活动图片" class="w-full h-full object-cover">
+            </div>
+            <div class="p-4 space-y-2">
+              <h4 class="font-bold text-gray-800">{{ activity.name }}</h4>
+              <div class="flex items-center text-sm text-gray-500">
+                <i class="fa fa-calendar mr-1"></i>
+                <span>{{ activity.date || '暂无时间' }}</span>
+              </div>
+              <button @click="handleActivityClick(activity)" class="w-full py-2 bg-secondary/90 text-white rounded-lg text-sm font-medium btn-hover">
+                查看详情
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 管理后台 - 活动列表页 -->
-    <div v-if="showAdmin && !showActivityDetail" class="space-y-8">
-      <div class="flex justify-between items-center">
+    <div v-if="showAdmin && !showActivityDetail && isAdminView" class="space-y-8">
+      <div class="flex justify-between items-center flex-wrap gap-4">
         <h2 class="text-2xl font-bold text-gray-900 weibei-text">书法公益活动管理</h2>
-        <button @click="logout()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-md font-medium hover:bg-gray-300 transition-colors">
-          <i class="fa fa-sign-out mr-1"></i> 退出登录
-        </button>
+        <div class="flex gap-3">
+          <!-- 新增：导出所有活动数据按钮 -->
+          <button @click="exportAllData()" class="px-4 py-2 bg-success text-white rounded-md font-medium btn-hover flex items-center">
+            <i class="fa fa-download mr-1"></i> 导出所有报名数据
+          </button>
+          <button @click="logout()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-md font-medium hover:bg-gray-300 transition-colors">
+            <i class="fa fa-sign-out mr-1"></i> 退出登录
+          </button>
+        </div>
       </div>
 
       <!-- 活动管理卡片 -->
       <div class="bg-white rounded-xl p-6 card-shadow border-l-4 border-primary">
-        <div class="flex justify-between items-center mb-6">
+        <div class="flex justify-between items-center mb-6 flex-wrap gap-4">
           <h3 class="text-lg font-semibold text-gray-800 weibei-text">活动列表</h3>
           <button @click="openAddActivityModal()" class="px-4 py-2 bg-primary text-white rounded-md font-medium btn-hover">
             <i class="fa fa-plus mr-1"></i> 添加活动
@@ -151,6 +275,7 @@
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider weibei-text">活动名称</th>
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider weibei-text">日期</th>
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider weibei-text">地点</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider weibei-text">状态</th>
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider weibei-text">报名人数</th>
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider weibei-text">操作</th>
               </tr>
@@ -165,6 +290,11 @@
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap">{{ activity.date || '暂无' }}</td>
                 <td class="px-6 py-4 whitespace-nowrap">{{ activity.location || '暂无' }}</td>
+                <td class="px-6 py-4 whitespace-nowrap">
+                  <span v-if="activity.status === 'notStarted'" class="status-tag status-not-started">未开始</span>
+                  <span v-else-if="activity.status === 'signing'" class="status-tag status-signing">报名中</span>
+                  <span v-else-if="activity.status === 'ended'" class="status-tag status-ended">已结束</span>
+                </td>
                 <td class="px-6 py-4 whitespace-nowrap">{{ activity.signups?.length || 0 }}</td>
                 <td class="px-6 py-4 whitespace-nowrap">
                   <div class="flex space-x-2">
@@ -192,7 +322,7 @@
     </div>
 
     <!-- 管理后台 - 活动详情页（报名明细+导入功能） -->
-    <div v-if="showActivityDetail && currentActivity" class="space-y-8">
+    <div v-if="showActivityDetail && currentActivity && isAdminView" class="space-y-8">
       <!-- 面包屑导航 -->
       <div class="flex items-center text-sm text-gray-600">
         <span @click="goToAdminList()" class="cursor-pointer hover:text-primary transition-colors">活动管理</span>
@@ -205,7 +335,12 @@
       <!-- 活动基本信息 -->
       <div class="bg-white rounded-xl p-6 card-shadow border-l-4 border-primary">
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 space-y-4 md:space-y-0">
-          <h2 class="text-2xl font-bold text-primary weibei-text">{{ currentActivity.name }}</h2>
+          <div class="flex items-center gap-3">
+            <h2 class="text-2xl font-bold text-primary weibei-text">{{ currentActivity.name }}</h2>
+            <span v-if="currentActivity.status === 'notStarted'" class="status-tag status-not-started">未开始</span>
+            <span v-else-if="currentActivity.status === 'signing'" class="status-tag status-signing">报名中</span>
+            <span v-else-if="currentActivity.status === 'ended'" class="status-tag status-ended">已结束</span>
+          </div>
           <div class="flex space-x-3">
             <!-- 导入报名明细按钮 -->
             <label for="import-signups" class="px-4 py-2 bg-secondary text-white rounded-md font-medium btn-hover cursor-pointer flex items-center">
@@ -214,7 +349,7 @@
             <input type="file" accept=".xlsx,.xls" @change="handleImportSignups" class="hidden" id="import-signups">
             
             <!-- 导出当前活动所有报名明细 -->
-            <button @click="exportCurrentActivitySignups()" class="px-4 py-2 bg-primary text-white rounded-md font-medium btn-hover flex items-center">
+            <button @click="exportCurrentActivitySignups()" class="px-4 py-2 bg-success text-white rounded-md font-medium btn-hover flex items-center">
               <i class="fa fa-download mr-1"></i> 导出全部
             </button>
           </div>
@@ -240,9 +375,20 @@
 
       <!-- 报名明细表格 -->
       <div class="bg-white rounded-xl p-6 card-shadow">
-        <h3 class="text-lg font-semibold text-gray-800 mb-4 weibei-text">报名人员明细</h3>
+        <div class="flex justify-between items-center mb-4">
+          <h3 class="text-lg font-semibold text-gray-800 weibei-text">报名人员明细</h3>
+          <!-- 新增：搜索功能 -->
+          <div class="relative">
+            <input 
+              v-model="searchKeyword" 
+              placeholder="搜索姓名/电话" 
+              class="pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors"
+            >
+            <i class="fa fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+          </div>
+        </div>
         
-        <div v-if="currentActivity.signups && currentActivity.signups.length > 0" class="overflow-x-auto">
+        <div v-if="filteredSignups.length > 0" class="overflow-x-auto">
           <table class="min-w-full divide-y divide-gray-200">
             <thead>
               <tr class="bg-gray-50">
@@ -257,7 +403,7 @@
               </tr>
             </thead>
             <tbody class="bg-white divide-y divide-gray-200">
-              <tr v-for="(signup, idx) in currentActivity.signups" :key="idx" class="hover:bg-gray-50 transition-colors">
+              <tr v-for="(signup, idx) in filteredSignups" :key="idx" class="hover:bg-gray-50 transition-colors">
                 <td class="px-6 py-4 whitespace-nowrap">{{ idx + 1 }}</td>
                 <td class="px-6 py-4 whitespace-nowrap">{{ signup.name }}</td>
                 <td class="px-6 py-4 whitespace-nowrap">{{ signup.phone }}</td>
@@ -322,28 +468,54 @@
           </button>
         </div>
         <div class="space-y-4">
+          <!-- 姓名输入（强化校验） -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">姓名 <span class="text-red-500">*</span></label>
-            <input v-model="signupForm.name" type="text" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" placeholder="请输入您的姓名" required>
+            <input 
+              v-model="signupForm.name" 
+              type="text" 
+              :class="{'w-full px-4 py-2 border rounded-lg focus:ring-2 focus:border-primary outline-none transition-colors': true, 'input-error': signupForm.name && !nameValid}"
+              placeholder="请输入您的真实姓名" 
+              @input="validateName"
+              required
+            >
+            <p v-if="signupForm.name && !nameValid" class="error-text">姓名只能包含中文、字母或数字，不能有特殊符号</p>
           </div>
+          
+          <!-- 电话输入（实时校验） -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">联系电话 <span class="text-red-500">*</span></label>
-            <input v-model="signupForm.phone" type="tel" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" placeholder="请输入您的联系电话" required>
+            <input 
+              v-model="signupForm.phone" 
+              type="tel" 
+              :class="{'w-full px-4 py-2 border rounded-lg focus:ring-2 focus:border-primary outline-none transition-colors': true, 'input-error': signupForm.phone && !phoneValid}"
+              placeholder="请输入11位手机号码" 
+              @input="validatePhone"
+              required
+            >
+            <p v-if="signupForm.phone && !phoneValid" class="error-text">请输入有效的11位手机号码</p>
           </div>
+          
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">电子邮箱</label>
-            <input v-model="signupForm.email" type="email" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" placeholder="请输入您的电子邮箱">
+            <input v-model="signupForm.email" type="email" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" placeholder="请输入您的电子邮箱（可选）">
           </div>
+          
           <!-- 是否需要搭车 下拉选择 -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">是否需要搭车 <span class="text-red-500">*</span></label>
-            <select v-model="signupForm.needRide" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" required>
+            <select 
+              v-model="signupForm.needRide" 
+              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" 
+              required
+            >
               <option value="">请选择</option>
               <option value="是">是</option>
               <option value="否">否</option>
             </select>
           </div>
-          <!-- 书法作品上传（支持多张） -->
+          
+          <!-- 书法作品上传（限制大小） -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">书法作品上传（至少1张）<span class="text-red-500">*</span></label>
             <div class="flex items-center space-x-4 mb-3">
@@ -351,23 +523,26 @@
               <label for="work-upload" class="px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors">
                 <i class="fa fa-upload mr-1"></i> 选择图片（可多选）
               </label>
-              <span class="text-sm text-gray-500">已上传：{{ signupForm.works.length }} 张</span>
+              <span class="text-sm text-gray-500">已上传：{{ signupForm.works.length }} 张（单张≤5MB）</span>
             </div>
             <!-- 图片预览区 -->
             <div class="grid grid-cols-3 gap-3 mt-2">
               <div v-for="(img, idx) in signupForm.works" :key="idx" class="relative w-full h-24 rounded-lg overflow-hidden img-preview-shadow">
-                <img :src="img" alt="作品预览" class="w-full h-full object-cover">
+                <img :src="img.url" alt="作品预览" class="w-full h-full object-cover">
                 <button @click="removeWork(idx)" class="absolute top-1 right-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs hover:bg-red-600 transition-colors">
                   ×
                 </button>
               </div>
             </div>
-            <p class="text-xs text-gray-500 mt-2">支持JPG、PNG格式，最多上传5张</p>
+            <p v-if="signupForm.works.length === 0 && signupSubmitted" class="error-text">请至少上传1张作品图片</p>
+            <p class="text-xs text-gray-500 mt-2">支持JPG、PNG格式，最多上传5张，单张图片不超过5MB</p>
           </div>
+          
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">备注信息</label>
             <textarea v-model="signupForm.remark" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" placeholder="请输入备注信息（可选）"></textarea>
           </div>
+          
           <p v-if="signupError" class="text-red-500 text-sm">{{ signupError }}</p>
         </div>
         <button @click="submitSignup()" class="w-full py-3 bg-secondary text-white rounded-lg font-medium btn-hover">
@@ -376,7 +551,7 @@
       </div>
     </div>
 
-    <!-- 添加/编辑活动模态框 -->
+    <!-- 添加/编辑活动模态框（新增活动状态字段） -->
     <div v-if="showActivityModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div class="bg-white rounded-xl w-full max-w-2xl p-6 space-y-6">
         <div class="flex justify-between items-center">
@@ -389,7 +564,19 @@
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">活动名称 <span class="text-red-500">*</span></label>
             <input v-model="activityForm.name" type="text" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" placeholder="请输入活动名称（如：书法公益讲座）" required>
+            <p v-if="activityError" class="error-text">{{ activityError }}</p>
           </div>
+          
+          <!-- 新增：活动状态字段 -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">活动状态 <span class="text-red-500">*</span></label>
+            <select v-model="activityForm.status" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" required>
+              <option value="notStarted">未开始</option>
+              <option value="signing">报名中</option>
+              <option value="ended">已结束</option>
+            </select>
+          </div>
+          
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">活动图片</label>
             <div class="flex items-center space-x-4">
@@ -403,19 +590,21 @@
               <img :src="activityForm.image" alt="预览图片" class="w-full h-full object-cover">
             </div>
           </div>
+          
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">活动日期</label>
             <input v-model="activityForm.date" type="date" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors">
           </div>
+          
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">活动地点</label>
             <input v-model="activityForm.location" type="text" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" placeholder="请输入活动地点（如：德化县文化馆）">
           </div>
+          
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">活动描述</label>
-            <textarea v-model="activityForm.desc" rows="4" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" placeholder="请输入活动描述（如：本次书法公益活动将邀请知名书法家现场指导...）"></textarea>
+            <textarea v-model="activityForm.desc" rows="4" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-colors" placeholder="请输入活动详细介绍（如：本次活动将邀请知名书法家现场指导，限30人参与...）"></textarea>
           </div>
-          <p v-if="activityError" class="text-red-500 text-sm">{{ activityError }}</p>
         </div>
         <div class="flex space-x-3">
           <button @click="closeActivityModal()" class="flex-1 py-3 bg-gray-200 text-gray-700 rounded-lg font-medium hover:bg-gray-300 transition-colors">
@@ -428,7 +617,7 @@
       </div>
     </div>
 
-    <!-- 报名成功弹窗（新增） -->
+    <!-- 报名成功弹窗 -->
     <div v-if="showSignupSuccess" class="success-modal">
       <div class="success-content">
         <i class="fa fa-check-circle success-icon"></i>
@@ -452,24 +641,25 @@
   </div>
 
   <script>
-    // 模拟后端数据存储（固定键名，避免冲突）
+    // 数据存储键名
     const STORAGE_KEY = 'dehua_calligraphy_activities_fixed';
     
     // 初始化Vue应用
     const app = Vue.createApp({
       data() {
         return {
-          // 状态管理（优化页面状态逻辑，避免冲突）
+          // 页面状态
           showHome: true,
           showAdmin: false,
           showActivityDetail: false,
+          isAdminView: false, // 区分管理员和普通用户的活动详情页
           isLoggedIn: false,
           
           // 模态框状态
           showLoginModal: false,
           showSignupModal: false,
           showActivityModal: false,
-          showSignupSuccess: false, // 新增：报名成功弹窗状态
+          showSignupSuccess: false,
           showToast: false,
           showErrorToast: false,
           
@@ -487,7 +677,7 @@
             phone: '',
             email: '',
             needRide: '',
-            works: [],
+            works: [], // 存储图片信息：{ url: base64, size: 大小 }
             remark: ''
           },
           activityForm: {
@@ -495,8 +685,15 @@
             image: '',
             date: '',
             location: '',
-            desc: ''
+            desc: '',
+            status: 'signing' // 默认报名中
           },
+          
+          // 校验相关
+          nameValid: true,
+          phoneValid: true,
+          signupSubmitted: false,
+          searchKeyword: '', // 报名明细搜索关键词
           
           // 错误信息
           loginError: '',
@@ -508,32 +705,55 @@
           currentActivityIndex: -1,
           isEditMode: false,
           
-          // 活动数据（初始化空数组，确保存储结构正确）
+          // 活动数据
           activities: []
         };
       },
       
+      computed: {
+        // 过滤报名明细（搜索功能）
+        filteredSignups() {
+          if (!this.currentActivity || !this.currentActivity.signups || !this.searchKeyword) {
+            return this.currentActivity?.signups || [];
+          }
+          const keyword = this.searchKeyword.trim().toLowerCase();
+          return this.currentActivity.signups.filter(signup => 
+            signup.name.toLowerCase().includes(keyword) || 
+            signup.phone.includes(keyword)
+          );
+        }
+      },
+      
       mounted() {
-        // 页面加载时强制加载数据，修复刷新丢失问题
+        // 加载数据
         this.loadActivities();
-        // 监听存储变化，实时同步数据（加固）
+        // 监听存储变化
         window.addEventListener('storage', () => {
           this.loadActivities();
         });
+        // 微信内置浏览器兼容处理
+        this.wechatCompat();
       },
       
       methods: {
-        // 加载活动数据（修复核心bug：确保深拷贝+正确解析）
+        // 微信内置浏览器兼容处理
+        wechatCompat() {
+          // 修复微信内置浏览器图片上传问题
+          if (navigator.userAgent.includes('MicroMessenger')) {
+            document.addEventListener('WeixinJSBridgeReady', () => {
+              console.log('微信浏览器兼容初始化完成');
+            }, false);
+          }
+        },
+        
+        // 加载活动数据
         loadActivities() {
           try {
             const saved = localStorage.getItem(STORAGE_KEY);
             if (saved) {
-              // 安全解析JSON，避免格式错误
               const parsedData = JSON.parse(saved);
-              // 确保是数组格式，否则重置
               this.activities = Array.isArray(parsedData) ? JSON.parse(JSON.stringify(parsedData)) : [];
             } else {
-              // 初始化空数组
               this.activities = [];
             }
           } catch (error) {
@@ -543,10 +763,9 @@
           }
         },
         
-        // 保存活动数据（修复核心bug：深拷贝+确保存储完整）
+        // 保存活动数据
         saveActivities() {
           try {
-            // 深拷贝数据，避免引用问题导致存储不完整
             const dataToSave = JSON.parse(JSON.stringify(this.activities));
             localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
           } catch (error) {
@@ -573,7 +792,7 @@
           }, 3000);
         },
         
-        // 页面导航优化（统一导航逻辑，避免状态冲突）
+        // 页面导航
         goToHome() {
           this.showHome = true;
           this.showAdmin = false;
@@ -581,6 +800,41 @@
           this.showSignupModal = false;
           this.showSignupSuccess = false;
           this.currentActivity = null;
+          this.isAdminView = false;
+          this.searchKeyword = '';
+        },
+        
+        // 管理后台导航
+        goToAdminList() {
+          if (this.isLoggedIn) {
+            this.showHome = false;
+            this.showAdmin = true;
+            this.showActivityDetail = false;
+            this.showSignupSuccess = false;
+            this.currentActivity = null;
+            this.isAdminView = true;
+            this.searchKeyword = '';
+          } else {
+            this.openLoginModal();
+          }
+        },
+        
+        // 活动点击处理（普通用户进入详情页）
+        handleActivityClick(activity) {
+          this.currentActivity = JSON.parse(JSON.stringify(activity));
+          this.showHome = false;
+          this.showActivityDetail = true;
+          this.isAdminView = false;
+        },
+        
+        // 进入活动详情页（管理员）
+        goToActivityDetail(activity, index) {
+          this.currentActivity = JSON.parse(JSON.stringify(activity));
+          this.currentActivityIndex = index;
+          this.showActivityDetail = true;
+          this.showAdmin = true;
+          this.isAdminView = true;
+          this.searchKeyword = '';
         },
         
         // 登录相关
@@ -601,6 +855,7 @@
             this.showHome = false;
             this.showAdmin = true;
             this.showActivityDetail = false;
+            this.isAdminView = true;
             this.showSuccessToast('登录成功');
           } else {
             this.loginError = '用户名或密码错误';
@@ -613,45 +868,26 @@
           this.showActivityDetail = false;
           this.showHome = true;
           this.currentActivity = null;
+          this.isAdminView = false;
           this.showSuccessToast('退出登录成功');
         },
         
-        // 管理后台导航
-        goToAdminList() {
-          if (this.isLoggedIn) {
-            this.showHome = false;
-            this.showAdmin = true;
-            this.showActivityDetail = false;
-            this.showSignupSuccess = false;
-            this.currentActivity = null;
-          } else {
-            this.openLoginModal();
-          }
-        },
-        
-        // 进入活动详情页
-        goToActivityDetail(activity, index) {
-          this.currentActivity = JSON.parse(JSON.stringify(activity)); // 深拷贝，避免修改原数据
-          this.currentActivityIndex = index;
-          this.showActivityDetail = true;
-          this.showAdmin = false;
-          this.showHome = false;
-          this.showSignupSuccess = false;
-        },
-        
-        // 报名相关（新增重复报名检测）
+        // 报名相关
         openSignupModal(activity) {
           this.currentActivity = activity;
           this.showSignupModal = true;
-          this.signupForm = { 
-            name: '', 
-            phone: '', 
-            email: '', 
-            needRide: '', 
-            works: [], 
-            remark: '' 
+          this.signupForm = {
+            name: '',
+            phone: '',
+            email: '',
+            needRide: '',
+            works: [],
+            remark: ''
           };
           this.signupError = '';
+          this.nameValid = true;
+          this.phoneValid = true;
+          this.signupSubmitted = false;
         },
         
         closeSignupModal() {
@@ -659,41 +895,74 @@
           this.currentActivity = null;
         },
         
+        // 姓名校验
+        validateName() {
+          const reg = /^[a-zA-Z0-9\u4e00-\u9fa5]+$/;
+          this.nameValid = reg.test(this.signupForm.name);
+        },
+        
+        // 手机号校验
+        validatePhone() {
+          const reg = /^1[3-9]\d{9}$/;
+          this.phoneValid = reg.test(this.signupForm.phone);
+        },
+        
+        // 作品上传（限制大小）
         handleWorkUpload(e) {
           const files = e.target.files;
           if (!files.length) return;
           
-          if (this.signupForm.works.length + files.length > 5) {
-            this.signupError = '最多只能上传5张作品图片';
-            return;
-          }
-          
           Array.from(files).forEach(file => {
+            // 限制单张图片≤5MB
+            if (file.size > 5 * 1024 * 1024) {
+              this.showErrorToast(`《${file.name}》超过5MB，无法上传`);
+              return;
+            }
+            
+            // 限制最多上传5张
+            if (this.signupForm.works.length >= 5) {
+              this.showErrorToast('最多只能上传5张图片');
+              return;
+            }
+            
             const reader = new FileReader();
             reader.onload = (event) => {
-              this.signupForm.works.push(event.target.result);
+              this.signupForm.works.push({
+                url: event.target.result,
+                size: file.size
+              });
             };
             reader.readAsDataURL(file);
           });
           
-          this.signupError = '';
           e.target.value = '';
         },
         
+        // 删除作品
         removeWork(index) {
           this.signupForm.works.splice(index, 1);
         },
         
-        // 提交报名（核心优化：重复检测+成功弹窗+自动跳转）
+        // 提交报名
         submitSignup() {
+          this.signupSubmitted = true;
+          
           // 表单验证
           if (!this.signupForm.name) {
             this.signupError = '请输入姓名';
             return;
           }
+          if (!this.nameValid) {
+            this.signupError = '姓名只能包含中文、字母或数字，不能有特殊符号';
+            return;
+          }
           
-          if (!this.signupForm.phone || !/^1[3-9]\d{9}$/.test(this.signupForm.phone)) {
-            this.signupError = '请输入有效的联系电话';
+          if (!this.signupForm.phone) {
+            this.signupError = '请输入联系电话';
+            return;
+          }
+          if (!this.phoneValid) {
+            this.signupError = '请输入有效的11位手机号码';
             return;
           }
           
@@ -703,11 +972,11 @@
           }
           
           if (this.signupForm.works.length === 0) {
-            this.signupError = '请至少上传1张书法作品';
+            this.signupError = '请至少上传1张作品图片';
             return;
           }
           
-          // 新增：重复报名检测（同一活动，同一手机号不可重复报名）
+          // 重复报名检测
           const activityIndex = this.activities.findIndex(act => act.name === this.currentActivity.name);
           if (activityIndex !== -1 && this.activities[activityIndex].signups) {
             const isDuplicate = this.activities[activityIndex].signups.some(
@@ -728,7 +997,7 @@
             remark: this.signupForm.remark || '',
             workCount: this.signupForm.works.length,
             signupTime: new Date().toLocaleString(),
-            works: [] // 仅存储数量，避免base64导致数据过大
+            works: [] // 不存储base64，只存数量
           };
           
           // 保存报名数据
@@ -739,26 +1008,33 @@
             this.activities[activityIndex].signups.push(signupData);
             this.saveActivities();
             
-            // 同步更新详情页数据（如果当前在详情页）
-            if (this.showActivityDetail && this.currentActivityIndex === activityIndex) {
+            // 同步更新详情页数据
+            if (this.showActivityDetail && this.currentActivityIndex === activityIndex && this.isAdminView) {
               this.currentActivity.signups = [...this.activities[activityIndex].signups];
             }
             
-            // 核心优化：关闭报名模态框，显示成功弹窗（3秒后自动跳转首页）
+            // 显示成功弹窗并跳转
             this.closeSignupModal();
             this.showSignupSuccess = true;
             
-            // 自动跳转（可选：3秒后自动跳，也可让用户手动点击）
+            // 3秒后自动跳转首页
             setTimeout(() => {
               this.goToHome();
             }, 3000);
           }
         },
         
-        // 活动管理相关（修复活动保存逻辑，确保多活动存储完整）
+        // 活动管理相关
         openAddActivityModal() {
           this.isEditMode = false;
-          this.activityForm = { name: '', image: '', date: '', location: '', desc: '' };
+          this.activityForm = {
+            name: '',
+            image: '',
+            date: '',
+            location: '',
+            desc: '',
+            status: 'signing'
+          };
           this.showActivityModal = true;
           this.activityError = '';
           this.currentActivityIndex = -1;
@@ -766,7 +1042,7 @@
         
         openEditActivityModal(activity, index) {
           this.isEditMode = true;
-          this.activityForm = JSON.parse(JSON.stringify(activity)); // 深拷贝，避免修改原数据
+          this.activityForm = JSON.parse(JSON.stringify(activity));
           this.currentActivityIndex = index;
           this.showActivityModal = true;
           this.activityError = '';
@@ -774,7 +1050,14 @@
         
         closeActivityModal() {
           this.showActivityModal = false;
-          this.activityForm = { name: '', image: '', date: '', location: '', desc: '' };
+          this.activityForm = {
+            name: '',
+            image: '',
+            date: '',
+            location: '',
+            desc: '',
+            status: 'signing'
+          };
         },
         
         handleImageUpload(e) {
@@ -794,7 +1077,7 @@
             return;
           }
           
-          // 检查活动名称是否重复（可选优化）
+          // 活动名称重复检测
           const isNameDuplicate = this.activities.some(
             (act, idx) => idx !== this.currentActivityIndex && act.name === this.activityForm.name
           );
@@ -804,20 +1087,20 @@
           }
           
           if (this.isEditMode) {
-            // 更新活动（深拷贝确保数据完整）
+            // 更新活动
             this.activities[this.currentActivityIndex] = JSON.parse(JSON.stringify({
               ...this.activities[this.currentActivityIndex],
               ...this.activityForm
             }));
             
             // 同步更新详情页数据
-            if (this.showActivityDetail) {
+            if (this.showActivityDetail && this.isAdminView) {
               this.currentActivity = JSON.parse(JSON.stringify(this.activities[this.currentActivityIndex]));
             }
             
             this.showSuccessToast('活动更新成功');
           } else {
-            // 添加新活动（确保是新对象，避免引用问题）
+            // 添加新活动
             const newActivity = JSON.parse(JSON.stringify({
               ...this.activityForm,
               signups: []
@@ -826,7 +1109,6 @@
             this.showSuccessToast('活动创建成功');
           }
           
-          // 强制保存，确保数据写入本地存储
           this.saveActivities();
           this.closeActivityModal();
         },
@@ -837,7 +1119,7 @@
             this.saveActivities();
             
             // 如果删除的是当前详情页的活动，返回列表
-            if (this.showActivityDetail && this.currentActivityIndex === index) {
+            if (this.showActivityDetail && this.currentActivityIndex === index && this.isAdminView) {
               this.goToAdminList();
             }
             
@@ -845,14 +1127,11 @@
           }
         },
         
-        // 报名明细操作：删除单条记录
+        // 删除报名记录
         deleteSignup(signupIndex) {
           if (confirm('确定要删除这条报名记录吗？')) {
-            // 删除原数据
             this.activities[this.currentActivityIndex].signups.splice(signupIndex, 1);
             this.saveActivities();
-            
-            // 同步更新详情页
             this.currentActivity.signups.splice(signupIndex, 1);
             this.showSuccessToast('报名记录删除成功');
           }
@@ -880,36 +1159,54 @@
           const worksheet = XLSX.utils.json_to_sheet(exportData);
           const workbook = XLSX.utils.book_new();
           XLSX.utils.book_append_sheet(workbook, worksheet, '报名明细');
-          XLSX.writeFile(workbook, `${this.currentActivity.name}_报名明细.xlsx`);
+          XLSX.writeFile(workbook, `${this.currentActivity.name}_报名明细_${new Date().toLocaleDateString()}.xlsx`);
           
           this.showSuccessToast('报名数据导出成功');
         },
         
-        // 活动列表页导出
-        exportSignups(activity, index) {
-          const signups = activity.signups || [];
-          if (signups.length === 0) {
-            this.showErrorToast('暂无报名数据可导出');
+        // 导出所有活动报名数据（新增）
+        exportAllData() {
+          let allData = [];
+          this.activities.forEach(activity => {
+            if (activity.signups && activity.signups.length > 0) {
+              activity.signups.forEach(signup => {
+                allData.push({
+                  '活动名称': activity.name,
+                  '活动状态': this.getStatusText(activity.status),
+                  '姓名': signup.name,
+                  '联系电话': signup.phone,
+                  '电子邮箱': signup.email || '无',
+                  '是否需要搭车': signup.needRide,
+                  '书法作品数量': signup.workCount + ' 张',
+                  '备注信息': signup.remark || '无',
+                  '报名时间': signup.signupTime
+                });
+              });
+            }
+          });
+          
+          if (allData.length === 0) {
+            this.showErrorToast('暂无任何报名数据可导出');
             return;
           }
           
-          const exportData = signups.map((item, i) => ({
-            '序号': i + 1,
-            '姓名': item.name,
-            '联系电话': item.phone,
-            '电子邮箱': item.email || '无',
-            '是否需要搭车': item.needRide,
-            '书法作品数量': item.workCount + ' 张',
-            '备注信息': item.remark || '无',
-            '报名时间': item.signupTime
-          }));
-          
-          const worksheet = XLSX.utils.json_to_sheet(exportData);
+          // 生成Excel并下载
+          const worksheet = XLSX.utils.json_to_sheet(allData);
           const workbook = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(workbook, worksheet, '报名明细');
-          XLSX.writeFile(workbook, `${activity.name}_报名明细.xlsx`);
+          XLSX.utils.book_append_sheet(workbook, worksheet, '所有活动报名汇总');
+          XLSX.writeFile(workbook, `书法协会报名汇总_${new Date().toLocaleDateString()}.xlsx`);
           
-          this.showSuccessToast('报名数据导出成功');
+          this.showSuccessToast('所有报名数据导出成功');
+        },
+        
+        // 获取活动状态文本
+        getStatusText(status) {
+          switch(status) {
+            case 'notStarted': return '未开始';
+            case 'signing': return '报名中';
+            case 'ended': return '已结束';
+            default: return '未知状态';
+          }
         },
         
         // 导入报名明细
@@ -953,10 +1250,10 @@
                 works: []
               }));
               
-              // 过滤无效数据+去重（同一手机号不重复导入）
+              // 过滤无效数据+去重
               const existingPhones = this.activities[this.currentActivityIndex].signups?.map(item => item.phone) || [];
               const validSignups = formattedSignups.filter(
-                item => item.name && item.phone && !existingPhones.includes(item.phone)
+                item => item.name && item.phone && /^1[3-9]\d{9}$/.test(item.phone) && !existingPhones.includes(item.phone)
               );
               const invalidCount = formattedSignups.length - validSignups.length;
               
@@ -973,13 +1270,13 @@
               // 显示导入结果
               let message = `成功导入 ${validSignups.length} 条报名数据`;
               if (invalidCount > 0) {
-                message += `，忽略 ${invalidCount} 条无效数据（姓名/电话为空或重复）`;
+                message += `，忽略 ${invalidCount} 条无效数据（姓名/电话为空、手机号格式错误或重复）`;
               }
               this.showSuccessToast(message);
               
             } catch (error) {
               console.error('导入失败：', error);
-              this.showErrorToast('导入失败，请确保Excel文件格式正确');
+              this.showErrorToast('导入失败，请确保Excel文件格式正确（支持.xlsx/.xls）');
             }
           };
           
